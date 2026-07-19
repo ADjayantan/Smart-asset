@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "smart-asset-monitor-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v2`;
+const CACHE_NAME = `${CACHE_PREFIX}v3`;
 const SCOPE_URL = new URL(self.registration.scope);
 const SHELL_URL = SCOPE_URL.href;
 const INDEX_URL = new URL("index.html", SCOPE_URL).href;
@@ -44,10 +44,16 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then(async (response) => {
-          if (!response.ok) return await caches.match(INDEX_URL) || response;
-          const copy = response.clone();
+          const contentType = response.headers.get("content-type") || "";
+          const isAppDocument = contentType.includes("text/html") && (response.ok || response.status === 404);
+          if (!isAppDocument) return await caches.match(INDEX_URL) || response;
+
+          const appResponse = response.status === 404
+            ? new Response(await response.blob(), { status: 200, statusText: "OK", headers: response.headers })
+            : response;
+          const copy = appResponse.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_URL, copy));
-          return response;
+          return appResponse;
         })
         .catch(async () => await caches.match(INDEX_URL) || Response.error())
     );
