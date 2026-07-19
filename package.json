@@ -1,0 +1,19 @@
+{
+  "name": "smart-asset-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c yellow,cyan \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:web": "npm run dev --workspace @asset-monitor/web",
+    "dev:api": "npm run dev --workspace @asset-monitor/api",
+    "build": "npm run build --workspace @asset-monitor/shared && npm run build --workspace @asset-monitor/api && npm run build --workspace @asset-monitor/web",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "10.0.3"
+  }
+}
