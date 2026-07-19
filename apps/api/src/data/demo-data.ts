@@ -2,6 +2,7 @@ import type {
   AppNotification,
   Asset,
   AssetCondition,
+  IssueReport,
   MaintenancePriority,
   MaintenanceStatus,
   MaintenanceTask,
@@ -67,6 +68,12 @@ export const assets: Asset[] = Array.from({ length: 1500 }, (_, offset) => {
     ]
   };
 });
+
+/**
+ * Runtime issue records for the local API demo. A production deployment should
+ * replace this in-memory collection with the Point 2 database/repository.
+ */
+export const issueReports: IssueReport[] = [];
 
 export const notifications: AppNotification[] = assets
   .filter((asset) => asset.condition === "critical" || asset.condition === "warning")

@@ -1,5 +1,5 @@
-import type { Asset, AssetCondition, AssetListResponse } from "@asset-monitor/shared";
-import { useEffect, useMemo, useState } from "react";
+import type { Asset, AssetCondition, AssetListResponse, CreateAssetInput } from "@asset-monitor/shared";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { Icon } from "../components/Icon";
@@ -46,7 +46,9 @@ export function SystemsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showAddPanel, setShowAddPanel] = useState(false);
-  const [toast, setToast] = useState("");
+  const [addingSystem, setAddingSystem] = useState(false);
+  const [addError, setAddError] = useState("");
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   useEffect(() => {
     const requestedCondition = urlParams.get("condition");
@@ -72,6 +74,18 @@ export function SystemsPage() {
   }, []);
 
   useEffect(() => {
+    const refresh = () => setRefreshVersion((value) => value + 1);
+    window.addEventListener("smart-asset:data-changed", refresh);
+    window.addEventListener("storage", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("smart-asset:data-changed", refresh);
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+
+  useEffect(() => {
     setLoading(true);
     setError("");
     const timer = window.setTimeout(() => {
@@ -81,13 +95,7 @@ export function SystemsPage() {
         .finally(() => setLoading(false));
     }, 160);
     return () => window.clearTimeout(timer);
-  }, [requestParams]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(""), 3200);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
+  }, [requestParams, refreshVersion]);
 
   const allPageSelected = assetList.items.length > 0 && assetList.items.every((asset) => selected.has(asset.id));
 
@@ -119,6 +127,35 @@ export function SystemsPage() {
     navigate(`/qr-tags${query}`);
   }
 
+  async function handleAddSystem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAddingSystem(true);
+    setAddError("");
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const input: CreateAssetInput = {
+      name: String(values.get("name") ?? ""),
+      category: String(values.get("category") ?? ""),
+      department: String(values.get("department") ?? ""),
+      location: String(values.get("location") ?? ""),
+      serialNumber: String(values.get("serialNumber") ?? ""),
+      operatingSystem: String(values.get("operatingSystem") ?? ""),
+      condition: String(values.get("condition") ?? "healthy") as AssetCondition,
+      assignedTechnician: String(values.get("assignedTechnician") ?? "")
+    };
+
+    try {
+      const created = await api.createAsset(input);
+      form.reset();
+      setShowAddPanel(false);
+      navigate(`/assets/${created.id}`, { state: { created: true } });
+    } catch (requestError) {
+      setAddError(requestError instanceof Error ? requestError.message : "Could not add this system.");
+    } finally {
+      setAddingSystem(false);
+    }
+  }
+
   const firstRecord = assetList.total === 0 ? 0 : (assetList.page - 1) * assetList.pageSize + 1;
   const lastRecord = Math.min(assetList.page * assetList.pageSize, assetList.total);
 
@@ -133,7 +170,7 @@ export function SystemsPage() {
         <div className="heading-actions">
           <button className="button secondary" onClick={() => downloadCsv(assetList.items)}><Icon name="download" /> Export page</button>
           <button className="button secondary" onClick={openQrManager}><Icon name="qr" /> {selected.size ? `QR for ${selected.size}` : "Bulk QR"}</button>
-          <button className="button primary" onClick={() => setShowAddPanel(true)}><Icon name="plus" /> Add system</button>
+          <button className="button primary" onClick={() => { setAddError(""); setShowAddPanel(true); }}><Icon name="plus" /> Add system</button>
         </div>
       </header>
 
@@ -213,21 +250,24 @@ export function SystemsPage() {
       </section>
 
       {showAddPanel && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowAddPanel(false)}>
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => { if (!addingSystem) setShowAddPanel(false); }}>
           <section aria-labelledby="add-system-title" aria-modal="true" className="modal-card side-modal" onMouseDown={(event) => event.stopPropagation()} role="dialog">
-            <div className="modal-heading"><div><span className="section-kicker">Asset registration</span><h2 id="add-system-title">Add a system</h2></div><button className="icon-button" aria-label="Close" onClick={() => setShowAddPanel(false)}><Icon name="close" /></button></div>
-            <form onSubmit={(event) => { event.preventDefault(); setShowAddPanel(false); setToast("Demo system validated. Connect Point 2 API to save it."); }}>
-              <label>System name<input required placeholder="Example: Lab Desktop 24" /></label>
-              <label>Department<select required defaultValue=""><option value="" disabled>Select department</option>{departments.map((item) => <option key={item}>{item}</option>)}</select></label>
-              <label>Location<input required placeholder="Example: Lab A, Desk 24" /></label>
-              <label>Serial number<input required placeholder="Manufacturer serial number" /></label>
-              <div className="modal-actions"><button className="button secondary" type="button" onClick={() => setShowAddPanel(false)}>Cancel</button><button className="button primary" type="submit">Validate system</button></div>
+            <div className="modal-heading"><div><span className="section-kicker">Asset registration</span><h2 id="add-system-title">Add a system</h2><p>Create the record and QR now. The GitHub Pages demo saves it in this browser; connect the Point 2 API for organisation-wide sync.</p></div><button className="icon-button" aria-label="Close" disabled={addingSystem} onClick={() => setShowAddPanel(false)}><Icon name="close" /></button></div>
+            <form aria-busy={addingSystem} onSubmit={(event) => void handleAddSystem(event)}>
+              {addError && <div className="form-error-banner" role="alert"><Icon name="warning" /><span>{addError}</span></div>}
+              <label>System name<input autoFocus disabled={addingSystem} name="name" required placeholder="Example: Lab Desktop 24" /></label>
+              <label>Category<select disabled={addingSystem} name="category" required defaultValue=""><option value="" disabled>Select category</option><option>Desktop</option><option>Laptop</option><option>Server</option><option>Printer</option><option>Network Device</option><option>Other</option></select></label>
+              <label>Department<select disabled={addingSystem} name="department" required defaultValue=""><option value="" disabled>Select department</option>{departments.map((item) => <option key={item}>{item}</option>)}</select></label>
+              <label>Location<input disabled={addingSystem} name="location" required placeholder="Example: Lab A, Desk 24" /></label>
+              <label>Serial number<input disabled={addingSystem} name="serialNumber" required placeholder="Manufacturer serial number" /></label>
+              <label>Operating system<input disabled={addingSystem} name="operatingSystem" placeholder="Example: Windows 11 Education" /></label>
+              <label>Current condition<select disabled={addingSystem} name="condition" defaultValue="healthy"><option value="healthy">Healthy</option><option value="warning">Warning</option><option value="critical">Critical</option><option value="maintenance">Maintenance</option></select></label>
+              <label>Assigned technician<input disabled={addingSystem} name="assignedTechnician" placeholder="Optional" /></label>
+              <div className="modal-actions"><button className="button secondary" disabled={addingSystem} type="button" onClick={() => setShowAddPanel(false)}>Cancel</button><button className="button primary" disabled={addingSystem} type="submit">{addingSystem ? "Adding system..." : "Add system & create QR"}</button></div>
             </form>
           </section>
         </div>
       )}
-
-      {toast && <div className="toast"><Icon name="check" /><span>{toast}</span></div>}
     </>
   );
 }

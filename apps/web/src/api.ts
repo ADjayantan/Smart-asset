@@ -2,8 +2,11 @@ import type {
   AppNotification,
   Asset,
   AssetListResponse,
+  CreateAssetInput,
+  CreateIssueReportInput,
   DashboardSummary,
   DepartmentHealth,
+  IssueReport,
   MaintenanceListResponse,
   MaintenancePriority,
   MaintenanceStatus,
@@ -22,13 +25,23 @@ interface MaintenanceQuery {
   pageSize?: number;
 }
 
-async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(path);
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    headers: {
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers
+    }
+  });
   if (!response.ok) {
     const error = await response.json().catch(() => ({ message: "Request failed" }));
     throw new Error(error.message || "Request failed");
   }
   return response.json() as Promise<T>;
+}
+
+function getJson<T>(path: string): Promise<T> {
+  return requestJson<T>(path);
 }
 
 const serverApi = {
@@ -38,6 +51,22 @@ const serverApi = {
   getDepartments: () => getJson<string[]>("/api/assets/meta/departments"),
   getAssets: (params: URLSearchParams) => getJson<AssetListResponse>(`/api/assets?${params}`),
   getAsset: (assetId: string) => getJson<Asset>(`/api/assets/${encodeURIComponent(assetId)}`),
+  createAsset: (input: CreateAssetInput) => requestJson<Asset>("/api/assets", {
+    method: "POST",
+    body: JSON.stringify(input)
+  }),
+  getIssueReports: (assetId?: string) => getJson<IssueReport[]>(
+    assetId ? `/api/assets/${encodeURIComponent(assetId)}/issues` : "/api/issues"
+  ),
+  createIssueReport: (input: CreateIssueReportInput) => requestJson<IssueReport>(
+    input.source === "public_qr"
+      ? `/api/public/assets/${encodeURIComponent(input.assetId)}/issues`
+      : `/api/assets/${encodeURIComponent(input.assetId)}/issues`,
+    {
+      method: "POST",
+      body: JSON.stringify({ type: input.type, description: input.description, priority: input.priority })
+    }
+  ),
   getMaintenance: (query: MaintenanceQuery = {}) => {
     const params = new URLSearchParams();
     if (query.search) params.set("search", query.search);

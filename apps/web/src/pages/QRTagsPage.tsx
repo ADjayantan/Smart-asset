@@ -43,7 +43,7 @@ async function createLabelSheet(assets: Asset[]) {
           <strong>${escapeHtml(asset.id)}</strong>
           <h2>${escapeHtml(asset.name)}</h2>
           <p>${escapeHtml(asset.department)} · ${escapeHtml(asset.location)}</p>
-          <small>Scan to view this system record</small>
+          <small>Scan to view or report · admins use the same QR</small>
         </div>
       </article>`;
   }));
@@ -92,6 +92,7 @@ export function QRTagsPage() {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const selectPageRef = useRef<HTMLInputElement>(null);
 
   const params = useMemo(() => {
@@ -104,6 +105,18 @@ export function QRTagsPage() {
 
   useEffect(() => {
     api.getDepartments().then(setDepartments).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    const refresh = () => setRefreshVersion((value) => value + 1);
+    window.addEventListener("smart-asset:data-changed", refresh);
+    window.addEventListener("storage", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("smart-asset:data-changed", refresh);
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
 
   useEffect(() => {
@@ -139,7 +152,7 @@ export function QRTagsPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [params]);
+  }, [params, refreshVersion]);
 
   useEffect(() => {
     if (!previewAsset) {
@@ -387,7 +400,7 @@ export function QRTagsPage() {
                 {previewQr ? <img src={previewQr} alt={`QR code that opens ${previewAsset.name}`} /> : <span>Generating QR...</span>}
                 <strong>{previewAsset.id}</strong>
                 <span>{previewAsset.name}</span>
-                <small>Scan to view this system record</small>
+                <small>View or report · admins use the same QR</small>
               </div>
               <div className="qr-preview-panel__destination">
                 <span>Destination</span>

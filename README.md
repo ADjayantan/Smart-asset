@@ -6,15 +6,18 @@ A responsive organisation asset-monitoring website built from the strongest idea
 
 - Executive overview with condition totals, critical systems, maintenance queue, department health and recent activity
 - Searchable/filterable 1,500-system inventory with pagination, CSV export and bulk selection
+- Working Add System flow with unique IDs, duplicate-serial validation and immediate QR generation
 - Full system record with issues, maintenance history, audit information and a genuine QR code
 - Maintenance workspace with 421 deterministic tasks, status tabs, filters and task detail
 - Notification centre with severity/read filters and working mark-read actions
 - QR tag manager with genuine QR previews, PNG download and printable label sheets
-- Responsive public scan page at `/scan/:assetId`
-- Saved system details and an on-device issue-report queue for low-connectivity use
+- Responsive public scan page at `/scan/:assetId` with no-login issue reporting
+- One QR per system: public visitors report issues, while staff can sign in and return to the same administrator record
+- Browser-persisted custom systems, reports, alert counts and activity for the static GitHub Pages demo
+- Cached system details for low-connectivity viewing
 - Production service worker for repeat-visit app-shell availability
 - Demo login/session protection for administrator routes
-- Shared TypeScript models and an Express API ready for the Point 2 data integration
+- Shared TypeScript models and a demo Express API with asset/report write endpoints ready for Point 2 integration
 
 ## Run locally
 
@@ -34,6 +37,7 @@ Demo sign-in accepts any valid email and any password with at least six characte
 
 - GitHub Pages: `https://adjayantan.github.io/Smart-asset/`
 - The Pages build runs the deterministic demo API in the browser, so the dashboard, system search, maintenance, alerts and QR scan pages work without a hosted Node server.
+- Custom systems and issue reports in the Pages demo are saved only in the current browser profile. Cross-device QR reporting requires the Express API plus a shared database to be deployed.
 - The built site is published from the `gh-pages` branch.
 
 For a phone-scanning presentation, run or deploy the website on an address the phone can reach. A QR generated from `localhost` points to the scanning phone's own device and will not open the laptop-hosted site.
@@ -76,14 +80,19 @@ Replace `apps/api/src/data/demo-data.ts` while preserving these endpoints:
 - `GET /api/dashboard/activity`
 - `GET /api/assets`
 - `GET /api/assets/meta/departments`
+- `POST /api/assets`
 - `GET /api/assets/:assetId`
+- `GET /api/assets/:assetId/issues`
+- `POST /api/assets/:assetId/issues`
+- `POST /api/public/assets/:assetId/issues`
+- `GET /api/issues`
 - `GET /api/maintenance`
 - `GET /api/maintenance/summary`
 - `GET /api/maintenance/:taskId`
 - `GET /api/notifications`
 - `PATCH /api/notifications/:notificationId/read`
 
-The QR stores only an access URL containing the system ID, not the full record. Creating systems, editing records, scheduling maintenance and delivering queued issue reports are intentionally local/demo interactions until Point 2 write endpoints are connected.
+The QR stores only an access URL containing the system ID, not the full record. The Express write API currently keeps new systems and reports in memory; connect it to the Point 2 database and real authentication before production or cross-device use. Editing records and scheduling maintenance remain presentation-only interactions.
 
 ## Original planning files
 

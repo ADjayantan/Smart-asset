@@ -38,20 +38,32 @@ export function DashboardPage() {
 
   useEffect(() => {
     const criticalParams = new URLSearchParams({ condition: "critical", page: "1", pageSize: "5" });
-    Promise.all([
-      api.getSummary(),
-      api.getAssets(criticalParams),
-      api.getDepartmentHealth(),
-      api.getMaintenance({ status: "overdue", page: 1, pageSize: 4 }),
-      api.getMaintenance({ status: "scheduled", page: 1, pageSize: 3 }),
-      api.getRecentActivity(6)
-    ]).then(([summaryData, criticalData, departmentData, overdueData, scheduledData, activityData]) => {
-      setSummary(summaryData);
-      setCriticalAssets(criticalData.items);
-      setDepartments(departmentData);
-      setMaintenance([...overdueData.items, ...scheduledData.items].slice(0, 6));
-      setActivities(activityData);
-    }).catch((requestError: Error) => setError(requestError.message)).finally(() => setLoading(false));
+    const loadDashboard = () => {
+      Promise.all([
+        api.getSummary(),
+        api.getAssets(criticalParams),
+        api.getDepartmentHealth(),
+        api.getMaintenance({ status: "overdue", page: 1, pageSize: 4 }),
+        api.getMaintenance({ status: "scheduled", page: 1, pageSize: 3 }),
+        api.getRecentActivity(6)
+      ]).then(([summaryData, criticalData, departmentData, overdueData, scheduledData, activityData]) => {
+        setSummary(summaryData);
+        setCriticalAssets(criticalData.items);
+        setDepartments(departmentData);
+        setMaintenance([...overdueData.items, ...scheduledData.items].slice(0, 6));
+        setActivities(activityData);
+        setError("");
+      }).catch((requestError: Error) => setError(requestError.message)).finally(() => setLoading(false));
+    };
+    loadDashboard();
+    window.addEventListener("smart-asset:data-changed", loadDashboard);
+    window.addEventListener("storage", loadDashboard);
+    window.addEventListener("focus", loadDashboard);
+    return () => {
+      window.removeEventListener("smart-asset:data-changed", loadDashboard);
+      window.removeEventListener("storage", loadDashboard);
+      window.removeEventListener("focus", loadDashboard);
+    };
   }, []);
 
   const distribution = useMemo(() => {

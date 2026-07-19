@@ -29,7 +29,15 @@ export function AppShell() {
     };
     refreshUnreadCount();
     window.addEventListener("smart-asset:notifications-updated", refreshUnreadCount);
-    return () => window.removeEventListener("smart-asset:notifications-updated", refreshUnreadCount);
+    window.addEventListener("smart-asset:data-changed", refreshUnreadCount);
+    window.addEventListener("storage", refreshUnreadCount);
+    window.addEventListener("focus", refreshUnreadCount);
+    return () => {
+      window.removeEventListener("smart-asset:notifications-updated", refreshUnreadCount);
+      window.removeEventListener("smart-asset:data-changed", refreshUnreadCount);
+      window.removeEventListener("storage", refreshUnreadCount);
+      window.removeEventListener("focus", refreshUnreadCount);
+    };
   }, [location.pathname]);
 
   function submitSearch(event: FormEvent) {

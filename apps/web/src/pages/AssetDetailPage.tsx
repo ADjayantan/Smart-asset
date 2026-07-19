@@ -1,12 +1,19 @@
-import type { Asset } from "@asset-monitor/shared";
+import type { Asset, IssueReport } from "@asset-monitor/shared";
 import QRCode from "qrcode";
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { Icon } from "../components/Icon";
 import { StatusBadge } from "../components/StatusBadge";
 
 type DetailTab = "overview" | "issues" | "maintenance" | "audit";
+
+const issueTypeLabels: Record<IssueReport["type"], string> = {
+  hardware_fault: "Hardware fault",
+  performance: "Performance issue",
+  physical_damage: "Physical damage",
+  other: "Other issue"
+};
 
 function DetailItem({ label, value }: { label: string; value: string | number }) {
   return <div className="detail-item"><span>{label}</span><strong>{value}</strong></div>;
@@ -26,19 +33,50 @@ function publicScanUrl(assetId: string) {
 
 export function AssetDetailPage() {
   const { assetId = "" } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [asset, setAsset] = useState<Asset>();
+  const [issueReports, setIssueReports] = useState<IssueReport[]>([]);
   const [qrUrl, setQrUrl] = useState("");
   const [activeTab, setActiveTab] = useState<DetailTab>("overview");
   const [error, setError] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
+  const [submittingReport, setSubmittingReport] = useState(false);
+  const [reportError, setReportError] = useState("");
   const [toast, setToast] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+    const loadRecord = async () => {
+      try {
+        const [system, reports] = await Promise.all([api.getAsset(assetId), api.getIssueReports(assetId)]);
+        if (cancelled) return;
+        setAsset(system);
+        setIssueReports(reports);
+        setError("");
+      } catch (requestError) {
+        if (!cancelled) setError(requestError instanceof Error ? requestError.message : "System record unavailable");
+      }
+    };
     setError("");
-    api.getAsset(assetId)
-      .then(setAsset)
-      .catch((requestError: Error) => setError(requestError.message));
+    void loadRecord();
+    const refresh = () => void loadRecord();
+    window.addEventListener("smart-asset:data-changed", refresh);
+    window.addEventListener("storage", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("smart-asset:data-changed", refresh);
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("focus", refresh);
+    };
   }, [assetId]);
+
+  useEffect(() => {
+    if (!(location.state as { created?: boolean } | null)?.created) return;
+    setToast(`${assetId} was saved in this demo browser. Its QR is ready to download or print.`);
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [assetId, location.pathname, location.search, location.state, navigate]);
 
   useEffect(() => {
     if (!asset) return;
@@ -62,12 +100,41 @@ export function AssetDetailPage() {
     return <div className="detail-loading"><div className="skeleton-block wide" /><div className="summary-skeleton-grid">{Array.from({ length: 4 }, (_, index) => <div className="skeleton-block" key={index} />)}</div><div className="skeleton-block tall" /></div>;
   }
 
+  const currentAsset = asset;
   const nextMaintenance = new Date(asset.nextMaintenanceDate);
   const overdue = nextMaintenance.getTime() < Date.now();
   const scanUrl = publicScanUrl(asset.id);
 
   function copyScanLink() {
-    navigator.clipboard?.writeText(scanUrl).then(() => setToast("Secure QR link copied.")).catch(() => setToast(scanUrl));
+    navigator.clipboard?.writeText(scanUrl).then(() => setToast("Public QR link copied.")).catch(() => setToast(scanUrl));
+  }
+
+  async function submitAdminReport(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    setSubmittingReport(true);
+    setReportError("");
+    try {
+      await api.createIssueReport({
+        assetId: currentAsset.id,
+        type: String(values.get("type")) as IssueReport["type"],
+        description: String(values.get("description") ?? ""),
+        priority: String(values.get("priority")) as IssueReport["priority"],
+        source: "admin"
+      });
+      const [updatedAsset, reports] = await Promise.all([api.getAsset(currentAsset.id), api.getIssueReports(currentAsset.id)]);
+      setAsset(updatedAsset);
+      setIssueReports(reports);
+      form.reset();
+      setReportOpen(false);
+      setActiveTab("issues");
+      setToast("Issue report added to this system.");
+    } catch (requestError) {
+      setReportError(requestError instanceof Error ? requestError.message : "Could not add the issue report.");
+    } finally {
+      setSubmittingReport(false);
+    }
   }
 
   return (
@@ -84,7 +151,7 @@ export function AssetDetailPage() {
           </div>
         </div>
         <div className="heading-actions">
-          <button className="button secondary" onClick={() => setReportOpen(true)}><Icon name="report" /> Report issue</button>
+          <button className="button secondary" onClick={() => { setReportError(""); setReportOpen(true); }}><Icon name="report" /> Report issue</button>
           <Link className="button secondary" to={`/maintenance?assetId=${asset.id}`}><Icon name="calendar" /> Schedule maintenance</Link>
           <button className="button primary" onClick={() => setToast("Edit form is ready to connect to the Point 2 write API.")}><Icon name="edit" /> Edit system</button>
         </div>
@@ -122,16 +189,31 @@ export function AssetDetailPage() {
                   <DetailItem label="Usage hours" value={asset.usageHours.toLocaleString()} />
                   <DetailItem label="Last service" value={new Date(asset.lastServiceDate).toLocaleDateString()} />
                   <DetailItem label="Last updated" value={new Date(asset.lastUpdatedAt).toLocaleString()} />
-                  <DetailItem label="Data source" value="Point 2 central system" />
+                  <DetailItem label="Data source" value={asset.dataSource === "browser_demo" ? "This browser (GitHub Pages demo)" : "Point 2 central system"} />
                 </div>
               </>
             )}
 
             {activeTab === "issues" && (
               <div className="issue-tab-content">
-                {asset.openIssueCount === 0 ? <div className="empty-content"><span><Icon name="check" /></span><h2>No open issues</h2><p>This system currently has no unresolved reports.</p><button className="button secondary" onClick={() => setReportOpen(true)}>Report an issue</button></div> : Array.from({ length: asset.openIssueCount }, (_, index) => (
-                  <article className="issue-row" key={index}><span className="issue-priority">{index === 0 ? "High" : "Medium"}</span><div><strong>{index === 0 ? "Automated health threshold warning" : "Inspection required"}</strong><p>Created from the latest condition update. Awaiting administrator acknowledgement.</p></div><small>{index + 1} day{index ? "s" : ""} ago</small></article>
-                ))}
+                {asset.openIssueCount === 0 ? <div className="empty-content"><span><Icon name="check" /></span><h2>No open issues</h2><p>This system currently has no unresolved reports.</p><button className="button secondary" onClick={() => { setReportError(""); setReportOpen(true); }}>Report an issue</button></div> : (
+                  <>
+                    {issueReports.map((report) => (
+                      <article className="issue-row issue-row-reported" key={report.id}>
+                        <span className={`issue-priority priority-${report.priority}`}>{report.priority}</span>
+                        <div>
+                          <strong>{issueTypeLabels[report.type]}</strong>
+                          <p>{report.description}</p>
+                          <span className="issue-source">{report.source === "public_qr" ? "Submitted from public QR" : "Added by administrator"}</span>
+                        </div>
+                        <small>{new Date(report.createdAt).toLocaleString()}</small>
+                      </article>
+                    ))}
+                    {Array.from({ length: Math.max(asset.openIssueCount - issueReports.length, 0) }, (_, index) => (
+                      <article className="issue-row" key={`monitor-${index}`}><span className="issue-priority">{index === 0 ? "High" : "Medium"}</span><div><strong>{index === 0 ? "Automated health threshold warning" : "Inspection required"}</strong><p>Created from the latest condition update. Awaiting administrator acknowledgement.</p></div><small>{index + 1} day{index ? "s" : ""} ago</small></article>
+                    ))}
+                  </>
+                )}
               </div>
             )}
 
@@ -156,25 +238,26 @@ export function AssetDetailPage() {
           <div className="section-title"><div><span className="section-kicker">Unique system tag</span><h2>QR access</h2></div></div>
           <div className="qr-image-wrap">{qrUrl ? <img src={qrUrl} alt={`QR code for ${asset.id}`} /> : <div className="qr-placeholder" />}</div>
           <strong>{asset.id}</strong>
-          <p>Scanning opens a focused, permission-aware system page. The QR stores only this secure URL.</p>
+          <p>One QR opens the public no-login report page. Signed-in administrators can continue to this full record from the same page.</p>
           <code>{scanUrl}</code>
           <div className="qr-actions">
             <a className="button primary" download={`${asset.id}-qr.png`} href={qrUrl}><Icon name="download" /> Download PNG</a>
             <button className="button secondary" onClick={() => window.print()}><Icon name="print" /> Print label</button>
-            <button className="text-button" onClick={copyScanLink}>Copy secure link</button>
+            <button className="text-button" onClick={copyScanLink}>Copy public link</button>
           </div>
         </aside>
       </div>
 
       {reportOpen && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={() => setReportOpen(false)}>
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => { if (!submittingReport) setReportOpen(false); }}>
           <section aria-labelledby="report-title" aria-modal="true" className="modal-card" onMouseDown={(event) => event.stopPropagation()} role="dialog">
-            <div className="modal-heading"><div><span className="section-kicker">{asset.id}</span><h2 id="report-title">Report an issue</h2></div><button aria-label="Close" className="icon-button" onClick={() => setReportOpen(false)}><Icon name="close" /></button></div>
-            <form onSubmit={(event) => { event.preventDefault(); setReportOpen(false); setToast("Issue captured locally. Connect the write API to publish it."); }}>
-              <label>Issue type<select required defaultValue=""><option value="" disabled>Select issue type</option><option>Hardware fault</option><option>Performance issue</option><option>Physical damage</option><option>Other</option></select></label>
-              <label>Description<textarea required rows={5} placeholder="Describe what you observed and when it started." /></label>
-              <label>Priority<select defaultValue="medium"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-              <div className="modal-actions"><button className="button secondary" type="button" onClick={() => setReportOpen(false)}>Cancel</button><button className="button primary" type="submit">Validate report</button></div>
+            <div className="modal-heading"><div><span className="section-kicker">{asset.id}</span><h2 id="report-title">Report an issue</h2></div><button aria-label="Close" className="icon-button" disabled={submittingReport} onClick={() => setReportOpen(false)}><Icon name="close" /></button></div>
+            <form aria-busy={submittingReport} onSubmit={(event) => void submitAdminReport(event)}>
+              {reportError && <div className="form-error-banner" role="alert"><Icon name="warning" /><span>{reportError}</span></div>}
+              <label>Issue type<select disabled={submittingReport} name="type" required defaultValue=""><option value="" disabled>Select issue type</option><option value="hardware_fault">Hardware fault</option><option value="performance">Performance issue</option><option value="physical_damage">Physical damage</option><option value="other">Other</option></select></label>
+              <label>Description<textarea disabled={submittingReport} maxLength={600} name="description" required rows={5} placeholder="Describe what you observed and when it started." /></label>
+              <label>Priority<select disabled={submittingReport} name="priority" defaultValue="medium"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+              <div className="modal-actions"><button className="button secondary" disabled={submittingReport} type="button" onClick={() => setReportOpen(false)}>Cancel</button><button className="button primary" disabled={submittingReport} type="submit">{submittingReport ? "Submitting..." : "Submit report"}</button></div>
             </form>
           </section>
         </div>
