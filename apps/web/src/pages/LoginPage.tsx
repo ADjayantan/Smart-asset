@@ -1,10 +1,17 @@
-import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
-import { DEMO_SESSION_KEY } from "../session";
+import { useEffect, useState, type FormEvent } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import {
+  clearPendingAdminReturnTo,
+  DEMO_SESSION_KEY,
+  getPendingAdminReturnTo,
+  hasDemoSession,
+  safeAdminReturnTo
+} from "../session";
 
 interface LoginErrors {
   email?: string;
   password?: string;
+  form?: string;
 }
 
 function validateLogin(email: string, password: string): LoginErrors {
@@ -22,12 +29,22 @@ function validateLogin(email: string, password: string): LoginErrors {
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<LoginErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const stateReturnTo = (location.state as { returnTo?: unknown } | null)?.returnTo;
+  const returnTo = stateReturnTo === undefined ? getPendingAdminReturnTo() : safeAdminReturnTo(stateReturnTo);
+  const signedIn = hasDemoSession();
+
+  useEffect(() => {
+    if (signedIn) clearPendingAdminReturnTo();
+  }, [signedIn]);
+
+  if (signedIn) return <Navigate to={returnTo} replace />;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -44,9 +61,15 @@ export function LoginPage() {
     });
     const selectedStorage = rememberMe ? window.localStorage : window.sessionStorage;
     const otherStorage = rememberMe ? window.sessionStorage : window.localStorage;
-    selectedStorage.setItem(DEMO_SESSION_KEY, session);
-    otherStorage.removeItem(DEMO_SESSION_KEY);
-    navigate("/", { replace: true });
+    try {
+      selectedStorage.setItem(DEMO_SESSION_KEY, session);
+      otherStorage.removeItem(DEMO_SESSION_KEY);
+      clearPendingAdminReturnTo();
+      navigate(returnTo, { replace: true });
+    } catch {
+      setErrors({ form: "This browser blocked session storage. Allow site storage and try again." });
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -83,6 +106,7 @@ export function LoginPage() {
           </header>
 
           <form className="login-form" onSubmit={handleSubmit} noValidate>
+            {errors.form && <div className="login-form-error" role="alert">{errors.form}</div>}
             <div className="form-field">
               <label htmlFor="login-email">Work email</label>
               <input

@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { useLayoutEffect } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import { AssetDetailPage } from "./pages/AssetDetailPage";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -8,10 +9,17 @@ import { NotificationsPage } from "./pages/NotificationsPage";
 import { PublicAssetPage } from "./pages/PublicAssetPage";
 import { QRTagsPage } from "./pages/QRTagsPage";
 import { SystemsPage } from "./pages/SystemsPage";
-import { hasDemoSession } from "./session";
+import { hasDemoSession, rememberAdminReturnTo, safeAdminReturnTo } from "./session";
 
 function AdminShellRoute() {
-  return hasDemoSession() ? <AppShell /> : <Navigate to="/login" replace />;
+  const location = useLocation();
+  const signedIn = hasDemoSession();
+  const returnTo = safeAdminReturnTo(`${location.pathname}${location.search}${location.hash}`);
+  useLayoutEffect(() => {
+    if (!signedIn) rememberAdminReturnTo(returnTo);
+  }, [returnTo, signedIn]);
+  if (signedIn) return <AppShell />;
+  return <Navigate to="/login" replace state={{ returnTo }} />;
 }
 
 export function App() {

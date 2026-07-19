@@ -37,6 +37,15 @@ export function NotificationsPage() {
 
   useEffect(() => {
     void loadNotifications();
+    const refresh = () => void loadNotifications();
+    window.addEventListener("smart-asset:data-changed", refresh);
+    window.addEventListener("storage", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("smart-asset:data-changed", refresh);
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
 
   async function markRead(notification: AppNotification) {

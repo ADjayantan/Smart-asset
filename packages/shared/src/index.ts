@@ -24,6 +24,43 @@ export interface Asset {
   assignedTechnician: string;
   openIssueCount: number;
   maintenanceHistory: MaintenanceRecord[];
+  dataSource?: "point2" | "browser_demo";
+}
+
+export interface CreateAssetInput {
+  name: string;
+  category: string;
+  department: string;
+  location: string;
+  serialNumber: string;
+  operatingSystem?: string;
+  condition?: AssetCondition;
+  assignedTechnician?: string;
+}
+
+export type IssueType = "hardware_fault" | "performance" | "physical_damage" | "other";
+
+export type IssuePriority = "low" | "medium" | "high";
+
+export type IssueSource = "public_qr" | "admin";
+
+export interface IssueReport {
+  id: string;
+  assetId: string;
+  type: IssueType;
+  description: string;
+  priority: IssuePriority;
+  source: IssueSource;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface CreateIssueReportInput {
+  assetId: string;
+  type: IssueType;
+  description: string;
+  priority: IssuePriority;
+  source: IssueSource;
 }
 
 export type NotificationSeverity = "info" | "warning" | "critical";
