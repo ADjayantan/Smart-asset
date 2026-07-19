@@ -14,7 +14,8 @@ const emptyAssets: AssetListResponse = {
 };
 
 function assetUrl(assetId: string) {
-  return `${window.location.origin}/scan/${encodeURIComponent(assetId)}`;
+  const baseUrl = new URL(import.meta.env.BASE_URL, window.location.origin);
+  return new URL(`scan/${encodeURIComponent(assetId)}`, baseUrl).toString();
 }
 
 function escapeHtml(value: string) {
@@ -351,7 +352,7 @@ export function QRTagsPage() {
                     <td>{asset.department}</td>
                     <td>{asset.location}</td>
                     <td><StatusBadge condition={asset.condition} /></td>
-                    <td><code>/scan/{asset.id}</code></td>
+                    <td><code>{new URL(assetUrl(asset.id)).pathname}</code></td>
                     <td><button className="row-link qr-asset-table__preview" onClick={() => setPreviewAsset(asset)} type="button">Preview</button></td>
                   </tr>
                 ))}

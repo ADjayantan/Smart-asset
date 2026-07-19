@@ -30,6 +30,12 @@ npm run dev
 
 Demo sign-in accepts any valid email and any password with at least six characters.
 
+## Live demo
+
+- GitHub Pages: `https://adjayantan.github.io/Smart-asset/`
+- The Pages build runs the deterministic demo API in the browser, so the dashboard, system search, maintenance, alerts and QR scan pages work without a hosted Node server.
+- The built site is published from the `gh-pages` branch.
+
 For a phone-scanning presentation, run or deploy the website on an address the phone can reach. A QR generated from `localhost` points to the scanning phone's own device and will not open the laptop-hosted site.
 
 ## Main routes

@@ -10,6 +10,7 @@ import type {
   MaintenanceSummary,
   RecentActivity
 } from "@asset-monitor/shared";
+import { demoApi } from "./demo-api";
 
 interface MaintenanceQuery {
   search?: string;
@@ -30,7 +31,7 @@ async function getJson<T>(path: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export const api = {
+const serverApi = {
   getSummary: () => getJson<DashboardSummary>("/api/dashboard/summary"),
   getDepartmentHealth: () => getJson<DepartmentHealth[]>("/api/dashboard/departments"),
   getRecentActivity: (limit = 8) => getJson<RecentActivity[]>(`/api/dashboard/activity?limit=${limit}`),
@@ -56,3 +57,7 @@ export const api = {
     return response.json() as Promise<AppNotification>;
   }
 };
+
+export const api: typeof serverApi = import.meta.env.VITE_STATIC_DEMO === "true"
+  ? demoApi
+  : serverApi;

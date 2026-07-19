@@ -11,6 +11,7 @@
     "dev:web": "npm run dev --workspace @asset-monitor/web",
     "dev:api": "npm run dev --workspace @asset-monitor/api",
     "build": "npm run build --workspace @asset-monitor/shared && npm run build --workspace @asset-monitor/api && npm run build --workspace @asset-monitor/web",
+    "build:pages": "npm run build --workspace @asset-monitor/shared && npm run build:pages --workspace @asset-monitor/web",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
   "devDependencies": {

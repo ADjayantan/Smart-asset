@@ -1,17 +1,22 @@
-const CACHE_NAME = "smart-asset-monitor-shell-v1";
+const CACHE_PREFIX = "smart-asset-monitor-shell-";
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
+const SCOPE_URL = new URL(self.registration.scope);
+const SHELL_URL = SCOPE_URL.href;
+const INDEX_URL = new URL("index.html", SCOPE_URL).href;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
-      const shellResponse = await fetch("/", { cache: "reload" });
+      const shellResponse = await fetch(SHELL_URL, { cache: "reload" });
       const shellMarkup = await shellResponse.clone().text();
       const linkedAssets = [...shellMarkup.matchAll(/(?:src|href)="([^"]+)"/g)]
-        .map((match) => match[1])
-        .filter((path) => path.startsWith("/"));
+        .map((match) => new URL(match[1], SHELL_URL))
+        .filter((url) => url.origin === self.location.origin)
+        .map((url) => url.href);
 
-      await cache.put("/", shellResponse.clone());
-      await cache.put("/index.html", shellResponse);
+      await cache.put(SHELL_URL, shellResponse.clone());
+      await cache.put(INDEX_URL, shellResponse);
       if (linkedAssets.length) await cache.addAll(linkedAssets);
       await self.skipWaiting();
     })()
@@ -21,7 +26,9 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys
+        .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+        .map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -36,12 +43,13 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
-        .then((response) => {
+        .then(async (response) => {
+          if (!response.ok) return await caches.match(INDEX_URL) || response;
           const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", copy));
+          caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_URL, copy));
           return response;
         })
-        .catch(async () => await caches.match("/index.html") || Response.error())
+        .catch(async () => await caches.match(INDEX_URL) || Response.error())
     );
     return;
   }

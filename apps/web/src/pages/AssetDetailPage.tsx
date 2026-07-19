@@ -19,6 +19,11 @@ function relativeFreshness(date: string) {
   return `Updated ${days} days ago`;
 }
 
+function publicScanUrl(assetId: string) {
+  const baseUrl = new URL(import.meta.env.BASE_URL, window.location.origin);
+  return new URL(`scan/${encodeURIComponent(assetId)}`, baseUrl).toString();
+}
+
 export function AssetDetailPage() {
   const { assetId = "" } = useParams();
   const [asset, setAsset] = useState<Asset>();
@@ -37,7 +42,7 @@ export function AssetDetailPage() {
 
   useEffect(() => {
     if (!asset) return;
-    const scanUrl = `${window.location.origin}/scan/${asset.id}`;
+    const scanUrl = publicScanUrl(asset.id);
     QRCode.toDataURL(scanUrl, { width: 320, margin: 2, color: { dark: "#111827", light: "#ffffff" } })
       .then(setQrUrl)
       .catch(() => setError("Could not generate QR code"));
@@ -59,7 +64,7 @@ export function AssetDetailPage() {
 
   const nextMaintenance = new Date(asset.nextMaintenanceDate);
   const overdue = nextMaintenance.getTime() < Date.now();
-  const scanUrl = `${window.location.origin}/scan/${asset.id}`;
+  const scanUrl = publicScanUrl(asset.id);
 
   function copyScanLink() {
     navigator.clipboard?.writeText(scanUrl).then(() => setToast("Secure QR link copied.")).catch(() => setToast(scanUrl));
